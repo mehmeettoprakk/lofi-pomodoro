@@ -7,15 +7,20 @@ interface SettingsModalProps {
   onClose: () => void;
   duration: number;
   onDurationChange: (duration: number) => void;
+  breakDuration: number;
+  onBreakDurationChange: (duration: number) => void;
 }
 
 // Zaman seçenekleri (dakika)
 const timeOptions = [5, 10, 15, 20, 25, 30, 35, 40, 45];
+const breakOptions = [5, 10, 15];
 
 const SettingsModal = ({
   onClose,
   duration,
   onDurationChange,
+  breakDuration,
+  onBreakDurationChange,
 }: SettingsModalProps) => {
   return (
     <div
@@ -63,6 +68,26 @@ const SettingsModal = ({
             <div className="mt-3 text-center text-white/70 text-sm">
               Seçili süre:{" "}
               <span className="font-bold text-white">{duration} dakika</span>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-white/80 mb-3">
+              Mola Süresi
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {breakOptions.map((time) => (
+                <button
+                  key={time}
+                  onClick={() => onBreakDurationChange(time)}
+                  className={`py-3 px-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                    breakDuration === time
+                      ? "bg-white text-gray-900 shadow-lg"
+                      : "bg-white/10 text-white hover:bg-white/20 border border-white/20"
+                  }`}>
+                  {time} dk
+                </button>
+              ))}
             </div>
           </div>
         </div>

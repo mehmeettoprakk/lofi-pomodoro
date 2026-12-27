@@ -7,7 +7,9 @@ Boost your productivity while staying relaxed.
 
 ## ✨ Features
 
-- ⏱️ **25-minute Pomodoro Timer**
+- ⏱️ **Adjustable focus timer** (25 minutes by default)
+- ☕ **Automatic breaks** (5, 10 or 15 minutes)
+- 🔔 **Chime and browser notification** when a session ends
 - 🎧 **Mood-based ambient sounds**
   - Ocean Waves
   - Rainy Day

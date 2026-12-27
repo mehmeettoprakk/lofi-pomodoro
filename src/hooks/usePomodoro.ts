@@ -1,68 +1,110 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 
-export const usePomodoro = (initialDuration: number) => {
+export type PomodoroMode = "work" | "break";
+
+export const usePomodoro = (
+  initialDuration: number,
+  initialBreakDuration: number,
+  onComplete?: (finishedMode: PomodoroMode) => void
+) => {
+  const [mode, setMode] = useState<PomodoroMode>("work");
   const [isActive, setIsActive] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(initialDuration * 60); // saniye cinsinden
   const [duration, setDuration] = useState(initialDuration);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [breakDuration, setBreakDuration] = useState(initialBreakDuration);
+  const [timeLeft, setTimeLeft] = useState(initialDuration * 60); // saniye cinsinden
 
-  // Timer çalışma mantığı - tek state ile optimize edilmiş
+  // Sayaç effect'i yeniden kurulmadan güncel değerlere erişebilsin diye
+  const timeLeftRef = useRef(timeLeft);
+  const breakDurationRef = useRef(breakDuration);
+  const durationRef = useRef(duration);
+  const onCompleteRef = useRef(onComplete);
+
   useEffect(() => {
-    if (isActive && timeLeft > 0) {
-      intervalRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            setIsActive(false);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    }
+    timeLeftRef.current = timeLeft;
+    breakDurationRef.current = breakDuration;
+    durationRef.current = duration;
+    onCompleteRef.current = onComplete;
+  });
 
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
+  // Kalan süre bitiş saatinden hesaplanır: arka plandaki sekmede
+  // setInterval yavaşlasa bile sayaç geri kalmaz.
+  useEffect(() => {
+    if (!isActive) return;
+
+    const endsAt = Date.now() + timeLeftRef.current * 1000;
+
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+
+      if (remaining > 0) {
+        setTimeLeft(remaining);
+        return;
       }
-    };
-  }, [isActive, timeLeft]);
+
+      clearInterval(interval);
+      if (mode === "work") {
+        // Odak bitti: mola kendiliğinden başlar
+        setMode("break");
+        setTimeLeft(breakDurationRef.current * 60);
+      } else {
+        // Mola bitti: yeni tur kullanıcıyı bekler
+        setMode("work");
+        setTimeLeft(durationRef.current * 60);
+        setIsActive(false);
+      }
+      onCompleteRef.current?.(mode);
+    }, 250);
+
+    return () => clearInterval(interval);
+  }, [isActive, mode]);
 
   // Timer'ı başlat/durdur
   const toggleTimer = useCallback(() => {
     setIsActive((prev) => !prev);
   }, []);
 
-  // Timer'ı sıfırla
+  // Timer'ı sıfırla (moladaysa odak moduna döner)
   const resetTimer = useCallback(() => {
     setIsActive(false);
+    setMode("work");
     setTimeLeft(duration * 60);
   }, [duration]);
 
-  // Duration değiştir
-  const updateDuration = useCallback((newDuration: number) => {
-    setDuration(newDuration);
-    setTimeLeft(newDuration * 60);
-    setIsActive(false);
-  }, []);
+  // Odak süresini değiştir
+  const updateDuration = useCallback(
+    (newDuration: number) => {
+      setDuration(newDuration);
+      if (mode === "work") {
+        setTimeLeft(newDuration * 60);
+        setIsActive(false);
+      }
+    },
+    [mode]
+  );
 
-  // Dakika ve saniye hesaplama (memoized)
-  const minutes = Math.floor(timeLeft / 60);
-  const seconds = timeLeft % 60;
+  // Mola süresini değiştir
+  const updateBreakDuration = useCallback(
+    (newDuration: number) => {
+      setBreakDuration(newDuration);
+      if (mode === "break") {
+        setTimeLeft(newDuration * 60);
+        setIsActive(false);
+      }
+    },
+    [mode]
+  );
 
   return {
+    mode,
     isActive,
-    minutes,
-    seconds,
+    minutes: Math.floor(timeLeft / 60),
+    seconds: timeLeft % 60,
     duration,
+    breakDuration,
     isLoading: false,
     toggleTimer,
     resetTimer,
     updateDuration,
+    updateBreakDuration,
   };
 };

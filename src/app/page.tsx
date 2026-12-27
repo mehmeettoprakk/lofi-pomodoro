@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useMemo, Suspense, lazy } from "react";
+import { useState, useMemo, useEffect, Suspense, lazy } from "react";
 import { motion } from "framer-motion";
 import Timer from "@/components/Timer";
 import Player from "@/components/Player";
 import MoodSelector from "@/components/MoodSelector";
 import { Settings, Video, VideoOff } from "lucide-react";
 import VolumeControl from "@/components/VolumeControl";
-import { usePomodoro } from "@/hooks/usePomodoro";
+import { usePomodoro, type PomodoroMode } from "@/hooks/usePomodoro";
+import { playChime, prepareAlerts, showNotification } from "@/lib/alerts";
 
 // Lazy imports - kritik olmayan komponentleri geciktir
 const BackgroundVideo = lazy(() => import("@/components/BackgroundVideo"));
@@ -95,17 +96,48 @@ const LoadingSpinner = ({ size = "md" }: { size?: "sm" | "md" | "lg" }) => {
 export default function Home() {
   const deviceInfo = useMemo(() => getDeviceInfo(), []);
 
+  const [volume, setVolume] = useState(0.5);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  // Süre bitince zil çal ve bildirim göster
+  const handleComplete = (finishedMode: PomodoroMode) => {
+    playChime(volume);
+    if (finishedMode === "work") {
+      showNotification("Odak süresi bitti 🎉", "Mola başladı, biraz dinlen.");
+    } else {
+      showNotification("Mola bitti ⏰", "Hazır olduğunda yeni turu başlat.");
+    }
+  };
+
   // Pomodoro hook'unu kullan
   const {
+    mode,
     isActive,
     minutes,
     seconds,
     duration,
+    breakDuration,
     isLoading,
     toggleTimer,
     resetTimer,
     updateDuration,
-  } = usePomodoro(25); // 25 dakika varsayılan
+    updateBreakDuration,
+  } = usePomodoro(25, 5, handleComplete); // 25 dk odak, 5 dk mola
+
+  const handleToggle = () => {
+    if (!isActive) prepareAlerts();
+    toggleTimer();
+  };
+
+  // Kalan süreyi sekme başlığında göster
+  useEffect(() => {
+    if (!isActive) {
+      document.title = "Lofi Pomodoro: Odaklan & Rahatla";
+      return;
+    }
+    const time = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    document.title = `${time} · ${mode === "work" ? "Odak" : "Mola"}`;
+  }, [isActive, minutes, seconds, mode]);
 
   const [currentStreamUrl, setCurrentStreamUrl] = useState(moods[0].url);
   const [currentVideoMode, setCurrentVideoMode] = useState<
@@ -114,10 +146,6 @@ export default function Home() {
 
   // Düşük performanslı cihazlarda video varsayılan kapalı, mobilede kullanıcı seçimi
   const [isVideoEnabled, setIsVideoEnabled] = useState(!deviceInfo.isLowEnd);
-
-  // State'ler
-  const [volume, setVolume] = useState(0.5);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const handleMoodChange = useMemo(
     () => (url: string) => {
@@ -186,8 +214,9 @@ export default function Home() {
         {/* Timer */}
         <motion.div variants={itemVariants}>
           <Timer
+            mode={mode}
             isActive={isActive}
-            toggle={toggleTimer}
+            toggle={handleToggle}
             reset={resetTimer}
             duration={duration}
             minutes={minutes}
@@ -230,6 +259,8 @@ export default function Home() {
             onClose={() => setIsSettingsOpen(false)}
             duration={duration}
             onDurationChange={handleDurationChange}
+            breakDuration={breakDuration}
+            onBreakDurationChange={updateBreakDuration}
           />
         </Suspense>
       )}
